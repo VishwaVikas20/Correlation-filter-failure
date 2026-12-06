@@ -1,0 +1,409 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{array}
+\usepackage{hyperref}
+
+\title{Failure of Correlation Filters in Selecting Contributing Features}
+\author{Vishwa Vikas}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Many practitioners select features by thresholding their correlation with the target. However, a feature may sometimes not cross the threshold even when, after the data is split into partitions (groups), each partition has a correlation above the threshold. This could make us ignore a feature that plays a role in estimating the target. The pooled correlation can even take the opposite sign of every partition. This paper derives a condition for when this happens and experiments with 17 real datasets: 8 features change sign when the partitions are pooled, at every threshold tested, and adding the partition label to a linear model lowers the test error by 1.2 to 3.4 times.
+\end{abstract}
+
+% =====================================================================
+% Transcribed from the author's handwritten pages (4 Dec 2026).
+% Wording kept as written; spelling and grammar corrected; reader gaps filled on request.
+% Crossed-out lines were left out.
+% =====================================================================
+
+\section{Introduction}
+
+During feature selection, we generally filter features by their correlation with the target. This paper explores the case when this way of selecting features may misguide, by breaking the feature into non-overlapping partitions. For example, in the Palmer Penguins data, flipper length is positively correlated with bill depth inside each of the three species ($\rho_i = 0.31$ to $0.71$), but the correlation over all penguins together is $-0.58$.
+
+We derive $\rho_{pool}$, the correlation of the whole dataset, in terms of the partitions, and find when this way of feature selection fails. We test it on 17 datasets. In those datasets, 8 features change sign when the partitions are pooled, at every threshold $\tau$ we tested; at $\tau = 0.1$, 7 of them are kept with the wrong sign and 1 is wrongly ignored. In total, the filter wrongly ignores between 1 and 8 features, depending on $\tau$. When the partition label is added to a linear model, the test error drops by 1.2 to 3.4 times.
+
+\section{Related work}
+
+The reversal of an association when groups are pooled is known as Simpson's paradox \cite{simpson1951}. Freitas \cite{freitas2019} saw it among top-ranked features in feature ranking, but only through experiments. Other papers search for such subgroups automatically \cite{alipourfard2018, teng2026}. In this paper, we derive a condition that checks when a correlation filter fails.
+
+\section{Partitioned features}
+\label{sec:partitioned}
+
+Let $X$ be a feature of the dataset and $Y$ be the target.
+
+Let the rows of the dataset be split into $k$ non-overlapping partitions. Then $X$ has non-overlapping partitions $X_1, X_2, \dots, X_k$ such that
+\[
+\bigcup_{i=1}^{k} X_i = X .
+\]
+Similarly, $Y$ has respective non-overlapping partitions $Y_1, Y_2, \dots, Y_k$ such that
+\[
+\bigcup_{i=1}^{k} Y_i = Y ,
+\]
+where $Y_i$ holds the target values of the same rows as $X_i$.
+
+Define
+\[
+\pi_i = \frac{n_i}{n_s},
+\]
+where $n_i$ is the size of partition $i$ and $n_s$ is the size of the dataset. Since the partitions do not overlap and cover every row, $\sum_i \pi_i = 1$.
+
+The mean over the whole dataset is the size-weighted average of the partition means:
+
+\begin{align*}
+E[X] &= \pi_1 E[X_1] + \pi_2 E[X_2] + \pi_3 E[X_3] + \cdots \\
+E[X] &= \sum_i \pi_i E[X_i]
+\end{align*}
+Similarly,
+\begin{align*}
+E[Y]  &= \sum_i \pi_i E[Y_i] \\
+E[XY] &= \sum_i \pi_i E[X_i Y_i]
+\end{align*}
+
+\begin{align*}
+\mathrm{Cov}(X,Y) &= E(XY) - E(X)\,E(Y) \\
+\mathrm{Cov}(X,Y) &= \sum_i \pi_i E(X_i Y_i) - \Big(\sum_i \pi_i E(X_i) \cdot \sum_i \pi_i E(Y_i)\Big)
+\end{align*}
+\begin{equation}
+\mathrm{Cov}(X,Y) = \sum_i \pi_i E(X_i Y_i) - \sum_i \pi_i^2 E(X_i)E(Y_i) - \sum_{i \neq j} \pi_i \pi_j E(X_i)E(Y_j)
+\label{eq:cov-expanded}
+\end{equation}
+
+Let
+\[
+\mu_{X_i} = E[X_i], \qquad \mu_{Y_i} = E[Y_i],
+\]
+and let the pooled means be
+\[
+\bar{\mu}_X = \sum_i \pi_i \mu_{X_i} = E[X], \qquad \bar{\mu}_Y = \sum_i \pi_i \mu_{Y_i} = E[Y].
+\]
+We write $\mu_X$ for the partition mean seen as a random variable: it takes the value $\mu_{X_i}$ with probability $\pi_i$ (likewise $\mu_Y$). So $E[\mu_X] = \bar{\mu}_X$, and $\mathrm{Var}(\mu_X)$ and $\mathrm{Cov}(\mu_X,\mu_Y)$ are the variance and covariance of the partition means.
+\begin{align*}
+\mathrm{Cov}(X_i,Y_i) &= E\big[(X_i - \mu_{X_i})(Y_i - \mu_{Y_i})\big] \\
+\mathrm{Cov}(X_i,Y_i) + \mu_{X_i}\mu_{Y_i} &= E[X_i Y_i] \\
+\pi_i \mathrm{Cov}(X_i,Y_i) + \pi_i \mu_{X_i}\mu_{Y_i} &= \pi_i E[X_i Y_i]
+\end{align*}
+\begin{equation}
+\sum_i \pi_i E(X_i Y_i) = \sum_i \pi_i \mathrm{Cov}(X_i,Y_i) + \sum_i \pi_i \mu_{X_i}\mu_{Y_i}
+\label{eq:sum-exy}
+\end{equation}
+
+From \eqref{eq:cov-expanded} using \eqref{eq:sum-exy},
+\[
+\mathrm{Cov}(X,Y) = \sum_i \pi_i \mathrm{Cov}(X_i,Y_i) + \sum_i \pi_i \mu_{X_i}\mu_{Y_i}
+- \sum_i \pi_i^2 \mu_{X_i}\mu_{Y_i} - \sum_{i \neq j} \pi_i \pi_j \mu_{X_i}\mu_{Y_j}
+\]
+The last two sums are the $i = j$ and $i \neq j$ parts of one double sum:
+\[
+\mathrm{Cov}(X,Y) = \sum_i \pi_i \mathrm{Cov}(X_i,Y_i) + \sum_i \pi_i \mu_{X_i}\mu_{Y_i}
+- \sum_i \sum_j \pi_i \pi_j \mu_{X_i}\mu_{Y_j}
+\]
+and this double sum is the product of the pooled means:
+\[
+\sum_i \sum_j \pi_i \pi_j \mu_{X_i}\mu_{Y_j} = \Big(\sum_i \pi_i \mu_{X_i}\Big)\Big(\sum_j \pi_j \mu_{Y_j}\Big) = \bar{\mu}_X \bar{\mu}_Y
+\]
+\begin{equation}
+\boxed{\mathrm{Cov}(X,Y) = \sum_i \pi_i \mathrm{Cov}(X_i,Y_i) + \sum_i \pi_i \mu_{X_i}\mu_{Y_i} - \bar{\mu}_X \bar{\mu}_Y}
+\end{equation}
+The last two terms are $\mathrm{Cov}(\mu_X,\mu_Y)$, so
+\begin{equation}
+\mathrm{Cov}(X,Y) = \sum_i \pi_i \mathrm{Cov}(X_i,Y_i) + \mathrm{Cov}(\mu_X,\mu_Y).
+\end{equation}
+
+We get $\mathrm{Var}(X)$ and $\mathrm{Var}(Y)$ to calculate the correlation coefficient.
+\begin{align*}
+\mathrm{Var}(X) &= \mathrm{Cov}(X,X) = \sum_i \pi_i \mathrm{Cov}(X_i,X_i) + \sum_i \pi_i (\mu_{X_i})^2 - (\bar{\mu}_X)^2 \\
+\mathrm{Var}(X) &= \sum_i \pi_i \mathrm{Var}(X_i) + \underbrace{E[\mu_{X_i}^2] - (\bar{\mu}_X)^2}_{\mathrm{Var}(\mu_X)}
+\end{align*}
+\begin{equation}
+\boxed{\mathrm{Var}(X) = \sum_i \pi_i \mathrm{Var}(X_i) + \mathrm{Var}(\mu_X)}
+\end{equation}
+Similarly,
+\begin{equation}
+\boxed{\mathrm{Var}(Y) = \sum_i \pi_i \mathrm{Var}(Y_i) + \mathrm{Var}(\mu_Y)}
+\end{equation}
+
+We find the correlation between the feature $X$ and the target $Y$ according to the given dataset. We call this $\rho_{pool}$.
+\[
+\rho_{pool} = \frac{\mathrm{Cov}(X,Y)}{\sqrt{\mathrm{Var}(X)}\,\sqrt{\mathrm{Var}(Y)}}
+\]
+\begin{equation}
+\boxed{\rho_{pool} = \frac{\sum_i \pi_i \mathrm{Cov}(X_i,Y_i) + \sum_i \pi_i \mu_{X_i}\mu_{Y_i} - \bar{\mu}_X \bar{\mu}_Y}
+{\sqrt{\sum_i \pi_i \mathrm{Var}(X_i) + \mathrm{Var}(\mu_X)}\;\sqrt{\sum_i \pi_i \mathrm{Var}(Y_i) + \mathrm{Var}(\mu_Y)}}}
+\end{equation}
+
+% ---------------------------------------------------------------------
+\subsection*{Two partitions}
+
+Let the number of partitions made be 2.
+\[
+\rho_{pool} > 0 \quad \text{if} \quad \sum_i \pi_i \mathrm{Cov}(X_i,Y_i) + \sum_i \pi_i \mu_{X_i}\mu_{Y_i} - \bar{\mu}_X \bar{\mu}_Y > 0
+\]
+Here $\pi_1 + \pi_2 = 1$. Inside each partition, $\mathrm{Cov}(X_i,Y_i) = \rho_i\,\sigma_{X_i}\sigma_{Y_i}$, where $\rho_i$ is the correlation and $\sigma_{X_i}, \sigma_{Y_i}$ are the standard deviations in partition $i$. So
+\[
+\pi_1 \rho_1 \sigma_{X_1}\sigma_{Y_1} + \pi_2 \rho_2 \sigma_{X_2}\sigma_{Y_2} + \pi_1 \mu_{X_1}\mu_{Y_1} + \pi_2 \mu_{X_2}\mu_{Y_2} > \bar{\mu}_X \bar{\mu}_Y
+\]
+\begin{align*}
+\bar{\mu}_X &= \pi_1 \mu_{X_1} + \pi_2 \mu_{X_2} \\
+\bar{\mu}_Y &= \pi_1 \mu_{Y_1} + \pi_2 \mu_{Y_2} \\
+\bar{\mu}_X \bar{\mu}_Y &= \pi_1^2 \mu_{X_1}\mu_{Y_1} + \pi_2^2 \mu_{X_2}\mu_{Y_2} + \pi_1\pi_2(\mu_{X_1}\mu_{Y_2} + \mu_{X_2}\mu_{Y_1})
+\end{align*}
+
+Let
+\[
+B = \sum_i \pi_i \mu_{X_i}\mu_{Y_i} - \bar{\mu}_X \bar{\mu}_Y
+\]
+\begin{align*}
+B &= \pi_1 \mu_{X_1}\mu_{Y_1} + \pi_2 \mu_{X_2}\mu_{Y_2} - \pi_1^2 \mu_{X_1}\mu_{Y_1} - \pi_2^2 \mu_{X_2}\mu_{Y_2}
+     - \pi_1\pi_2(\mu_{X_1}\mu_{Y_2} + \mu_{X_2}\mu_{Y_1}) \\
+B &= \pi_1 \mu_{X_1}\mu_{Y_1}(1-\pi_1) + \pi_2 \mu_{X_2}\mu_{Y_2}(1-\pi_2)
+     - \pi_1\pi_2(\mu_{X_1}\mu_{Y_2} + \mu_{X_2}\mu_{Y_1})
+\end{align*}
+\[
+\boxed{B = \pi_1\pi_2(\mu_{X_1}\mu_{Y_1} + \mu_{X_2}\mu_{Y_2} - \mu_{X_1}\mu_{Y_2} - \mu_{X_2}\mu_{Y_1})}
+\]
+\begin{align*}
+&\mu_{X_1}\mu_{Y_1} + \mu_{X_2}\mu_{Y_2} - \mu_{X_1}\mu_{Y_2} - \mu_{X_2}\mu_{Y_1} \\
+&= \mu_{X_1}(\mu_{Y_1} - \mu_{Y_2}) + \mu_{X_2}(\mu_{Y_2} - \mu_{Y_1}) \\
+&= \mu_{X_1}(\mu_{Y_1} - \mu_{Y_2}) - \mu_{X_2}(\mu_{Y_1} - \mu_{Y_2}) \\
+&= (\mu_{X_1} - \mu_{X_2})(\mu_{Y_1} - \mu_{Y_2})
+\end{align*}
+\[
+\Delta X = \mu_{X_1} - \mu_{X_2}, \qquad \Delta Y = \mu_{Y_1} - \mu_{Y_2}
+\]
+\[
+\boxed{B = \pi_1\pi_2\,\Delta X\,\Delta Y}
+\]
+
+$\rho_{pool}$ for a pool of 2 partitions is
+\[
+\rho_{pool} = \frac{\pi_1 \rho_1 \sigma_{X_1}\sigma_{Y_1} + \pi_2 \rho_2 \sigma_{X_2}\sigma_{Y_2} + \pi_1\pi_2\,\Delta X\,\Delta Y}
+{\sqrt{\mathrm{Var}(X)}\,\sqrt{\mathrm{Var}(Y)}}
+\]
+If $\rho_1 > 0$, $\rho_2 > 0$ then $\pi_1 \rho_1 \sigma_{X_1}\sigma_{Y_1} + \pi_2 \rho_2 \sigma_{X_2}\sigma_{Y_2} > 0$.
+
+\paragraph{Case 1.} The aim is to see when $\rho_1 > 0$, $\rho_2 > 0$ but $\rho_{pool} < 0$.
+\begin{align*}
+\pi_1 \rho_1 \sigma_{X_1}\sigma_{Y_1} + \pi_2 \rho_2 \sigma_{X_2}\sigma_{Y_2} + \pi_1\pi_2\,\Delta X\,\Delta Y &< 0 \\
+-\pi_1\pi_2\,\Delta X\,\Delta Y &> \pi_1 \rho_1 \sigma_{X_1}\sigma_{Y_1} + \pi_2 \rho_2 \sigma_{X_2}\sigma_{Y_2}
+\end{align*}
+\[
+\boxed{\Delta X\,\Delta Y < -\frac{\pi_1 \rho_1 \sigma_{X_1}\sigma_{Y_1} + \pi_2 \rho_2 \sigma_{X_2}\sigma_{Y_2}}{\pi_1\pi_2}}
+\]
+
+If $\rho_1 > 0$, $\rho_2 > 0$ and $\rho_{pool} > 0$, then
+\[
+\Delta X\,\Delta Y > -\frac{\pi_1 \rho_1 \sigma_{X_1}\sigma_{Y_1} + \pi_2 \rho_2 \sigma_{X_2}\sigma_{Y_2}}{\pi_1\pi_2}
+\]
+For equal partition sizes, $\pi_1 = \pi_2 = \tfrac{1}{2}$, the two conditions become
+\begin{align*}
+\rho_{pool} < 0 &\iff \Delta X\,\Delta Y < -2\left(\rho_1 \sigma_{X_1}\sigma_{Y_1} + \rho_2 \sigma_{X_2}\sigma_{Y_2}\right), \\
+\rho_{pool} > 0 &\iff \Delta X\,\Delta Y > -2\left(\rho_1 \sigma_{X_1}\sigma_{Y_1} + \rho_2 \sigma_{X_2}\sigma_{Y_2}\right).
+\end{align*}
+
+If the two partitions have the same means ($\Delta X = 0$, $\Delta Y = 0$), or only one of the means differs ($\Delta X = 0, \Delta Y \neq 0$ or $\Delta X \neq 0, \Delta Y = 0$), then $\Delta X\,\Delta Y = 0$, so $B = 0$.
+So, the sign of $\rho_{pool}$ depends on $\rho_1$ and $\rho_2$:
+\[
+\rho_{pool} = \frac{\pi_1 \rho_1 \sigma_{X_1}\sigma_{Y_1} + \pi_2 \rho_2 \sigma_{X_2}\sigma_{Y_2} + \overbrace{\pi_1\pi_2\,\Delta X\,\Delta Y}^{0}}
+{\sqrt{\mathrm{Var}(X)}\,\sqrt{\mathrm{Var}(Y)}}
+\]
+The sign of $\rho_{pool}$ only depends on
+\[
+\pi_1 \rho_1 \sigma_{X_1}\sigma_{Y_1} + \pi_2 \rho_2 \sigma_{X_2}\sigma_{Y_2} + 0 ,
+\]
+since $\sigma$ and $\pi$ are always positive.
+\begin{itemize}
+  \item If $\rho_1 > 0$, $\rho_2 > 0$ then $\rho_{pool} > 0$.
+  \item If $\rho_1 < 0$, $\rho_2 < 0$ then $\rho_{pool} < 0$.
+\end{itemize}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.85\linewidth]{figure1.png}
+  \caption{Heat map of $\rho_{pool}$ over $\Delta X$ (horizontal) and $\Delta Y$ (vertical) for two partitions with
+  $\pi_1 = \pi_2 = \tfrac{1}{2}$, $\sigma_{X_1} = 20$, $\sigma_{X_2} = 30$, $\sigma_{Y_1} = 2.8$, $\sigma_{Y_2} = 3$,
+  $\rho_1 = 0.5$, $\rho_2 = 0.8$. The black curves mark $\rho_{pool} = 0$.}
+  \label{fig:heatmap}
+\end{figure}
+
+When $\Delta X\,\Delta Y < 0$ and $\pi_1\pi_2\,|\Delta X\,\Delta Y|$ is large compared with $\pi_1 \rho_1 \sigma_{X_1}\sigma_{Y_1} + \pi_2 \rho_2 \sigma_{X_2}\sigma_{Y_2}$, the pooled correlation may be small. This highlights that the feature alone cannot explain the target.
+
+% ---------------------------------------------------------------------
+\section{Modeling with least squares}
+
+The least-squares slope of $Y$ on $X$ is $\dfrac{\mathrm{Cov}(X,Y)}{\mathrm{Var}(X)}$.
+\begin{align*}
+w_p &= \frac{\mathrm{Cov}(X,Y)}{\mathrm{Var}(X)} \\
+w_p &= \frac{\sum_i \pi_i \mathrm{Cov}(X_i,Y_i) + \sum_i \pi_i \mu_{X_i}\mu_{Y_i} - \bar{\mu}_X \bar{\mu}_Y}{\sum_i \pi_i \mathrm{Var}(X_i) + \mathrm{Var}(\mu_X)} \\
+w_p &= \frac{\sum_i \pi_i \mathrm{Cov}(X_i,Y_i) + \mathrm{Cov}(\mu_X,\mu_Y)}{\sum_i \pi_i \mathrm{Var}(X_i) + \mathrm{Var}(\mu_X)}
+\end{align*}
+
+% ---------------------------------------------------------------------
+\section{Filtering features by correlation can wrongly drop a contributing feature}
+
+Suppose we only select features that have correlation $|\rho| \ge \tau$.
+There could be a case where all partitions of a feature have correlations $\rho_1, \rho_2, \rho_3, \dots, \rho_k$ with $|\rho_i| \ge \tau$, but the feature itself has $|\rho_{pool}| < \tau$:
+\[
+|\rho_i| \ge \tau \;\; \forall i, \qquad |\rho_{pool}| < \tau .
+\]
+\[
+|\rho_{pool}| = \left| \frac{\sum_i \pi_i \rho_i \sigma_{X_i}\sigma_{Y_i} + \mathrm{Cov}(\mu_X,\mu_Y)}{\sqrt{\mathrm{Var}(X)}\,\sqrt{\mathrm{Var}(Y)}} \right| < \tau
+\]
+Writing $\sigma_X = \sqrt{\mathrm{Var}(X)}$ and $\sigma_Y = \sqrt{\mathrm{Var}(Y)}$ for the pooled standard deviations (not the partition ones $\sigma_{X_i}, \sigma_{Y_i}$):
+\[
+-\tau\,\sigma_X\sigma_Y < \sum_i \pi_i \rho_i \sigma_{X_i}\sigma_{Y_i} + \mathrm{Cov}(\mu_X,\mu_Y) < \tau\,\sigma_X\sigma_Y
+\]
+\[
+\boxed{-\big(\tau\,\sigma_X\sigma_Y + \mathrm{Cov}(\mu_X,\mu_Y)\big) < \sum_i \pi_i \rho_i \sigma_{X_i}\sigma_{Y_i} < \tau\,\sigma_X\sigma_Y - \mathrm{Cov}(\mu_X,\mu_Y)}
+\]
+
+% ---------------------------------------------------------------------
+\section{Experimentation with datasets}
+\label{sec:experiments}
+
+\paragraph{Datasets.} We used 17 well-known public tabular datasets (Table~\ref{tab:datasets}). Each has a natural categorical column, such as species, sex or academic rank, which we use as the partition. One numeric column is the target $Y$, and the other numeric columns are the features $X$ we test. Partitions with fewer than 10 rows were dropped. Some of these datasets (penguins, iris and Salaries) are known examples of Simpson's paradox, so failures were expected there; the other 14 had no expected result.
+
+\paragraph{Verdicts.} For each feature we compare the correlation inside every partition, $\rho_i$, with the pooled correlation $\rho_{pool}$, for a filter that keeps a feature only if $|\rho_{pool}| \ge \tau$:
+\begin{itemize}
+  \item \textbf{flipped (kept):} all partitions of the feature have the same sign, the pooled correlation has the opposite sign, and $|\rho_{pool}| \ge \tau$, so the filter keeps the feature with the wrong sign;
+  \item \textbf{flipped (dropped):} the same sign flip, but $|\rho_{pool}| < \tau$, so the filter removes the feature;
+  \item \textbf{dropped:} the signs agree and $|\rho_i| \ge \tau$ in every partition, but $|\rho_{pool}| < \tau$, so the filter removes a feature that is useful in every partition;
+  \item \textbf{mixed:} the partitions disagree in sign among themselves (not counted as a failure);
+  \item \textbf{fine:} none of the above.
+\end{itemize}
+
+\paragraph{The formula matches the data.} For all 47 features, $\rho_{pool}$ computed from the formula of Section~\ref{sec:partitioned} equals $\rho_{pool}$ computed directly from the data to three decimals.
+
+\paragraph{Results.} Table~\ref{tab:tau} shows that 8 features flip sign at every threshold $\tau$. A flip depends only on signs, so $\tau$ only decides whether a flipped feature is kept with the wrong sign or dropped: at $\tau = 0.1$, 7 of the 8 are kept, and at $\tau = 0.5$, 7 of the 8 are dropped. Counting the dropped features as well, the filter misreads 22--30\% of the 37 features whose partitions agree in sign. Table~\ref{tab:failures} lists every failing feature at $\tau = 0.3$.
+
+Counting the features the filter removes (dropped plus flipped (dropped)), the filter wrongly ignores 1 feature at $\tau = 0.1$, 3 at $\tau = 0.2$, 6 at $\tau = 0.3$ and 8 at $\tau = 0.5$. A stricter filter ignores more of the misread features, while a looser one keeps more of them with the wrong sign. The dropped features are clearly useful, since $|\rho_i| \ge \tau$ in every partition. The flipped (dropped) features keep the same sign in every partition, but some of them are only weakly correlated inside the partitions (for titanic age, $\rho_i \approx -0.2$).
+
+\paragraph{Why the filter fails.} When the partitions are taken from a property that describes the situation each row belongs to, such as the breed of a penguin or the rank of a professor, each partition can describe a different situation that is responsible for the target. The situation shifts the means of $X$ and $Y$ (the between part $\mathrm{Cov}(\mu_X,\mu_Y)$), while inside each situation the feature still explains the target in its own way (the within part $\sum_i \pi_i \rho_i \sigma_{X_i}\sigma_{Y_i}$). The filter fails when the situation moves the means in the direction opposite to how $X$ and $Y$ relate inside each situation.
+\begin{itemize}
+  \item \textbf{Penguins:} the Gentoo species has much longer flippers but a shallower bill than the other species, so $\mathrm{Cov}(\mu_X,\mu_Y) < 0$. Inside each species, longer flippers go with deeper bills ($\rho_i = 0.31$ to $0.71$). The between part wins and $\rho_{pool} = -0.58$.
+  \item \textbf{Salaries:} a higher rank means both more years since the PhD and a higher salary, so $\mathrm{Cov}(\mu_X,\mu_Y) = 169{,}985 > 0$. Inside each rank, more years go with slightly lower salary ($\rho_i = -0.29$ to $0.00$, within part $= -6{,}757$). The between part wins and $\rho_{pool} = +0.42$.
+\end{itemize}
+The partition should come from a variable other than $X$ and $Y$. Partitioning by ranges of $X$ itself narrows $X$ inside each partition and shrinks every $\rho_i$ toward 0, and partitioning by the target $Y$ selects on the outcome and distorts every $\rho_i$.
+
+\paragraph{Effect on a model.} These failures are not only a property of the correlation. Table~\ref{tab:model} fits linear regression with and without the partition label. On all four datasets with flips, the model that knows the partition has lower test error, by 1.18 to 3.44 times, and in penguins and titanic the pooled model learns a weight with the wrong sign.
+
+
+\begin{table}[h]
+\centering
+\footnotesize
+\begin{tabular}{lll>{\raggedright\arraybackslash}p{5.2cm}}
+\hline
+Dataset & Partition (group) & Target $Y$ & Features $X$ tested \\
+\hline
+penguins & species & bill\_depth\_mm & bill\_length\_mm, flipper\_length\_mm, body\_mass\_g \\
+iris & species & sepal\_width & sepal\_length, petal\_length, petal\_width \\
+mpg & origin & mpg & displacement, horsepower, weight, acceleration \\
+diamonds & cut & price & carat, depth, table, x \\
+tips & day & tip & total\_bill, size \\
+taxis & pickup\_borough & fare & distance, passengers \\
+healthexp & Country & Life\_Expectancy & Spending\_USD, Year \\
+planets & method & orbital\_period & distance, year \\
+titanic & pclass & fare & age, sibsp, parch \\
+California housing & ocean\_proximity & median\_house\_value & median\_income, housing\_median\_age, total\_rooms \\
+wine quality & color & quality & alcohol, pH, residual sugar, density \\
+abalone & Sex & Rings & Length, Diameter, Whole weight \\
+Salaries & rank & salary & yrs.since.phd, yrs.service \\
+CPS85 & sector & wage & educ, exper, age \\
+Galton & sex & height & father, mother \\
+msleep & vore & sleep\_total & bodywt, brainwt \\
+Gapminder & continent & lifeExp & gdpPercap, pop, year \\
+\hline
+\end{tabular}
+\caption{The 17 datasets and 47 features tested. Partitions with fewer than 10 rows were dropped (planets: \texttt{mass} was skipped).}
+\label{tab:datasets}
+\end{table}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lcccc}
+\hline
+Verdict & $\tau = 0.1$ & $\tau = 0.2$ & $\tau = 0.3$ & $\tau = 0.5$ \\
+\hline
+flipped (kept)    & 7 & 6 & 5 & 1 \\
+flipped (dropped) & 1 & 2 & 3 & 7 \\
+\textbf{total flipped} & \textbf{8} & \textbf{8} & \textbf{8} & \textbf{8} \\
+dropped           & 0 & 1 & 3 & 1 \\
+mixed             & 10 & 10 & 10 & 10 \\
+fine              & 29 & 28 & 26 & 28 \\
+\hline
+failures / 37 non-mixed & 8 (22\%) & 9 (24\%) & 11 (30\%) & 9 (24\%) \\
+\hline
+\end{tabular}
+\caption{Number of features with each verdict at four thresholds $\tau$ (47 features in total).}
+\label{tab:tau}
+\end{table}
+
+\begin{table}[h]
+\centering
+\footnotesize
+\begin{tabular}{lllrl}
+\hline
+Dataset & Feature (target) & $\rho_i$ & $\rho_{pool}$ & Verdict \\
+\hline
+iris & sepal\_length (sepal\_width) & 0.743, 0.526, 0.457 & $-0.118$ & flipped (dropped) \\
+iris & petal\_length (sepal\_width) & 0.178, 0.561, 0.401 & $-0.428$ & flipped (kept) \\
+iris & petal\_width (sepal\_width) & 0.233, 0.664, 0.538 & $-0.366$ & flipped (kept) \\
+penguins & bill\_length\_mm (bill\_depth\_mm) & 0.391, 0.654, 0.643 & $-0.235$ & flipped (dropped) \\
+penguins & flipper\_length\_mm (bill\_depth\_mm) & 0.308, 0.580, 0.707 & $-0.584$ & flipped (kept) \\
+penguins & body\_mass\_g (bill\_depth\_mm) & 0.576, 0.604, 0.719 & $-0.472$ & flipped (kept) \\
+Salaries & yrs.since.phd (salary) & $-0.288$, $-0.158$, $-0.001$ & $+0.419$ & flipped (kept) \\
+titanic & age (fare) & $-0.219$, $-0.197$, $-0.260$ & $+0.096$ & flipped (dropped) \\
+titanic & parch (fare) & 0.381, 0.374, 0.585 & $+0.216$ & dropped \\
+Galton & father (height) & 0.459, 0.391 & $+0.275$ & dropped \\
+Galton & mother (height) & 0.314, 0.334 & $+0.202$ & dropped \\
+\hline
+\end{tabular}
+\caption{Every failing feature at $\tau = 0.3$. In every row, $\rho_{pool}$ computed directly from the data equals the formula to three decimals.}
+\label{tab:failures}
+\end{table}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lrrrl}
+\hline
+Dataset & Pooled MSE & Group-aware MSE & Ratio & Weight sign flipped \\
+\hline
+penguins & 2.465 & 0.717 & 3.44$\times$ & flipper\_length\_mm ($-1.704$ vs $+0.347$) \\
+titanic  & 2456 & 1482 & 1.66$\times$ & age ($+9.263$ vs $-4.101$) \\
+Salaries & $7.362 \times 10^{8}$ & $5.413 \times 10^{8}$ & 1.36$\times$ & none \\
+iris     & 0.0936 & 0.0792 & 1.18$\times$ & none \\
+\hline
+\end{tabular}
+\caption{Linear regression with and without the partition label (one-hot), features standardized, mean test MSE over 20 random 70/30 splits.}
+\label{tab:model}
+\end{table}
+
+\section{Discussion and limitations}
+
+\begin{itemize}
+  \item \textbf{Choosing the partition.} How to partition a dataset is not a closed-form procedure. It is still an intuitive process for the practitioner, usually guided by knowledge of which variable describes the situation each row belongs to (a species, a rank, a sex). As noted in Section~\ref{sec:experiments}, the partition should come from a variable other than $X$ and $Y$.
+  \item \textbf{Small study.} The study is done only on 17 datasets.
+\end{itemize}
+
+\section{Conclusion}
+
+Filtering features by correlation is a good way to select features, but it may be misguiding in some cases: when the dataset is made of partitions, such as different species, whose means of the feature and the target move in the direction opposite to how the feature and the target relate inside each partition.
+
+\section*{Use of AI tools}
+
+An AI assistant (Claude, Anthropic) was used to proofread the derivations, search the related literature, generate the experiment code used for the results, and correct grammar and form sentences from the author's notes. The idea, the derivations and the reasoning are the author's, and all results were checked by the author.
+
+\begin{thebibliography}{9}
+\bibitem{simpson1951} E.~H. Simpson. The interpretation of interaction in contingency tables. \emph{Journal of the Royal Statistical Society, Series B}, 13(2):238--241, 1951. \url{https://doi.org/10.1111/j.2517-6161.1951.tb00088.x}
+\bibitem{freitas2019} A.~A. Freitas. Investigating the role of Simpson's paradox in the analysis of top-ranked features in high-dimensional bioinformatics datasets. \emph{Briefings in Bioinformatics}, 21(2):421--428, 2019. \url{https://doi.org/10.1093/bib/bby126}
+\bibitem{alipourfard2018} N.~Alipourfard, P.~G. Fennell, and K.~Lerman. Can you trust the trend? Discovering Simpson's paradoxes in social data. In \emph{Proceedings of WSDM}, 2018. \url{https://arxiv.org/abs/1801.04385}
+\bibitem{teng2026} X.~Teng and Y.-R. Lin. De-paradox Tree: Breaking down Simpson's paradox via a kernel-based partition algorithm. arXiv:2603.02174, 2026. \url{https://arxiv.org/abs/2603.02174}
+\end{thebibliography}
+
+\end{document}
